@@ -550,7 +550,7 @@
         <span class="text-xs font-bold uppercase tracking-wider text-amber-400">La mia pensione</span>
         <h2 class="text-lg sm:text-2xl font-black text-white">Contributi e conto alla rovescia</h2>
       </div>
-      <input type="file" id="inps-file" accept=".xml,text/xml,application/xml" class="hidden" onchange="importInpsFile(event)">
+      <input type="file" id="inps-file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" class="hidden" onchange="importInpsFile(event)">
       <div id="pension-body"></div>
     </section>
 
@@ -2137,7 +2137,7 @@
 
     // ===================== AGGIORNA =====================
     // Dalla schermata Home non c'e' il tasto ricarica di Safari: questo scarica l'ultima versione
-    const APP_VERSION = "2026.11.09k";
+    const APP_VERSION = "2026.11.15a";
     // All'apertura (e quando torni sull'app) controlla se online c'e' una versione nuova
     async function checkForUpdate() {
       try {
@@ -2197,9 +2197,88 @@
       return { birth, issued, rows, loadedAt: Date.now() };
     }
 
+    // ECOCERT (estratto conto certificativo, PDF): il file si legge qui sul telefono con pdf.js,
+    // non va su nessun server. Si tengono il totale certificato e le righe analitiche.
+    const PDFJS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    let pdfjsReady = null;
+    function loadPdfJs() {
+      if (!pdfjsReady) pdfjsReady = new Promise((ok, ko) => {
+        const s = document.createElement('script');
+        s.src = PDFJS_URL;
+        s.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_URL.replace('pdf.min.js', 'pdf.worker.min.js'); ok(window.pdfjsLib); };
+        s.onerror = () => { pdfjsReady = null; ko(new Error('Non riesco a caricare il lettore PDF: serve internet.')); };
+        document.head.appendChild(s);
+      });
+      return pdfjsReady;
+    }
+    async function pdfLines(buffer) {
+      const pdfjs = await loadPdfJs();
+      const pdf = await pdfjs.getDocument({ data: buffer }).promise;
+      const lines = [];
+      for (let p = 1; p <= pdf.numPages; p++) {
+        const items = (await (await pdf.getPage(p)).getTextContent()).items.filter(i => i.str.trim());
+        const rows = [];
+        items.forEach(i => {
+          const y = i.transform[5];
+          let row = rows.find(r => Math.abs(r.y - y) < 2.5);
+          if (!row) rows.push(row = { y, items: [] });
+          row.items.push(i);
+        });
+        rows.sort((a, b) => b.y - a.y).forEach(r => lines.push(r.items.sort((a, b) => a.transform[4] - b.transform[4]).map(i => i.str.trim()).join(' ').replace(/\s+/g, ' ')));
+      }
+      return lines;
+    }
+    function parseEcocertLines(lines) {
+      const d = s => { const m = s.match(/(\d{2})[\/-](\d{2})[\/-](\d{4})/); return m ? Date.UTC(+m[3], +m[2] - 1, +m[1]) : null; };
+      const num = s => parseFloat(s.replace(/\./g, '').replace(',', '.'));
+      const all = lines.join('\n');
+      if (!/ESTRATTO CONTO CERTIFICATIVO/i.test(all)) throw new Error('Questo PDF non sembra un ECOCERT INPS (estratto conto certificativo).');
+      const birthM = all.match(/Nato\/a il (\d{2}\/\d{2}\/\d{4})/);
+      const protM = all.match(/Data Protocollo:\s*(\d{2}\/\d{2}\/\d{4})/);
+      // "Totale contributi dal 01-10-1984 al 31-08-2026 2.091 2.095": la gestione che somma tutto ha il totale piu' alto
+      let certified = null;
+      lines.forEach(l => {
+        const m = l.match(/Totale contributi dal (\d{2}-\d{2}-\d{4}) al (\d{2}-\d{2}-\d{4})\s+([\d.]+)(?:\s+([\d.]+))?/);
+        if (!m) return;
+        const w = num(m[4] || m[3]);
+        if (!certified || w > certified.weeks) certified = { weeks: w, weeksAge: num(m[3]), from: d(m[1]), to: d(m[2]) };
+      });
+      if (!certified) throw new Error('Nel PDF non trovo il totale delle settimane certificate.');
+      // righe analitiche: Dal Al Tipo T numero [diritto] [maggiore misura] [importo] [nota]
+      const seen = new Set();
+      const rows = [];
+      lines.forEach(l => {
+        const m = l.match(/^(\d{2}\/\d{2}\/\d{4}) (\d{2}\/\d{2}\/\d{4}) (.+?) ([GSMA]) (\d+)((?: [\d.,]+)*)$/);
+        if (!m) return;
+        const key = m[1] + m[2] + m[3];
+        if (seen.has(key)) return; // la stessa riga ripetuta in un'altra gestione
+        seen.add(key);
+        const rest = m[6].trim() ? m[6].trim().split(' ') : [];
+        const hasDiritto = rest.length > 1 && !rest[0].includes(',') && rest[1].includes(',');
+        const imp = rest.find(t => /,\d{4}$/.test(t));
+        const last = rest[rest.length - 1];
+        rows.push({
+          from: d(m[1]), to: d(m[2]), type: m[3], unit: 'S', // le settimane utili sono gia' in settimane
+          weeks: hasDiritto ? num(rest[0]) : 0,
+          euro: imp ? num(imp) : 0,
+          note: last && !last.includes(',') && !(hasDiritto && rest.length === 1) ? +last : 0
+        });
+      });
+      if (!rows.length) throw new Error('Nel PDF non trovo le righe dei contributi.');
+      return { source: 'ecocert', birth: birthM ? d(birthM[1]) : null, issued: protM ? d(protM[1]) : null, certified, rows, loadedAt: Date.now() };
+    }
+
     function importInpsFile(event) {
       const file = event.target.files && event.target.files[0];
       if (!file) return;
+      if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
+        file.arrayBuffer()
+          .then(buf => pdfLines(buf))
+          .then(lines => { savePensionData(parseEcocertLines(lines)); renderPension(); })
+          .catch(err => alert(err.message))
+          .finally(() => { event.target.value = ''; });
+        return;
+      }
       const reader = new FileReader();
       reader.onload = () => {
         try {
@@ -2260,7 +2339,9 @@
       });
       let baseWeeks = 0, pre96 = 0;
       Object.keys(byYear).forEach(y => { const w = Math.min(52, byYear[y]); baseWeeks += w; if (+y < 1996) pre96 += w; });
-      const baseEnd = Math.max(...rows.map(r => r.to));
+      let baseEnd = Math.max(...rows.map(r => r.to));
+      // con l'ECOCERT comanda il totale certificato dall'INPS, non il mio conteggio
+      if (data.certified) { baseWeeks = data.certified.weeks; baseEnd = data.certified.to; }
       const weeksAt = t => baseWeeks + Math.max(0, (t - baseEnd) / DAY) * 52 / 365.25;
 
       // quando si matura il requisito (si continua a lavorare)
@@ -2341,8 +2422,8 @@
         stopPensionTimer();
         box.innerHTML = `
           <div class="bg-cardbg border border-bordercol rounded-2xl p-5 space-y-3">
-            <p class="text-sm text-slate-200 leading-relaxed">Carica il file <b>.xml</b> del tuo estratto conto INPS: conto le settimane, calcolo quando vai in pensione e stimo quanto prendi.</p>
-            <p class="text-xs text-slate-400 leading-relaxed">Sull'iPhone: tocca il tasto, poi <b>Sfoglia → iCloud Drive → ESTRATTOCONTO CONTRIBUTIVO INPS</b> e scegli il file che finisce in <b>.xml</b>.</p>
+            <p class="text-sm text-slate-200 leading-relaxed">Carica l'<b>ECOCERT</b> (PDF) o il file <b>.xml</b> del tuo estratto conto INPS: conto le settimane, calcolo quando vai in pensione e stimo quanto prendi.</p>
+            <p class="text-xs text-slate-400 leading-relaxed">Sull'iPhone: tocca il tasto, poi <b>Sfoglia → iCloud Drive → ESTRATTOCONTO CONTRIBUTIVO INPS</b> e scegli il PDF dell'ECOCERT (o il file <b>.xml</b>).</p>
             <button onclick="document.getElementById('inps-file').click()" class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-sm active:scale-[.98] transition">📄 Carica estratto conto INPS</button>
             <p class="text-[11px] text-slate-500">I dati restano solo su questo telefono: non vanno su internet né nel codice dell'app.</p>
           </div>`;
@@ -2353,6 +2434,10 @@
       const pct = Math.min(100, P.weeksNow / P.required * 100);
       const missing = Math.max(0, P.required - P.weeksNow);
       const years = Object.keys(P.byYear).map(Number).sort((a, b) => b - a);
+      const isCert = !!data.certified;
+      const emptyYears = [];
+      for (let y = years[years.length - 1]; y <= years[0]; y++) if (!P.byYear[y]) emptyYears.push(y);
+      const toVerify = [...new Set(data.rows.filter(r => r.note === 1).map(r => new Date(r.from).getUTCFullYear()))];
 
       box.innerHTML = `
         <!-- Timer -->
@@ -2375,7 +2460,11 @@
             <span class="text-2xl font-black font-mono text-cyan-300">${pct.toFixed(0)}%</span>
           </div>
           <div class="w-full bg-slate-800 rounded-full h-2.5 overflow-hidden"><div class="h-2.5 rounded-full bg-gradient-to-r from-cyan-500 to-amber-400" style="width:${pct}%"></div></div>
-          <p class="text-xs text-slate-400 leading-relaxed">Nell'estratto conto: <b class="text-slate-200">${Math.round(P.baseWeeks)} settimane</b> al ${fmtDate(P.baseEnd)} (${weeksToYM(P.baseWeeks)}). Da lì conto che continui a lavorare. Mancano circa <b class="text-slate-200">${Math.ceil(missing)} settimane</b>.</p>
+          <p class="text-xs text-slate-400 leading-relaxed">${isCert ? '<span class="inline-block px-1.5 py-0.5 mr-1 rounded bg-emerald-900/60 border border-emerald-700/60 text-emerald-300 font-bold text-[10px]">CERTIFICATO INPS</span>ECOCERT' : "Nell'estratto conto"}: <b class="text-slate-200">${fmtNum(P.baseWeeks)} settimane</b> al ${fmtDate(P.baseEnd)} (${weeksToYM(P.baseWeeks)}). Da lì conto che continui a lavorare. Mancano circa <b class="text-slate-200">${Math.ceil(missing)} settimane</b>.</p>
+          ${emptyYears.length || toVerify.length ? `<ul class="text-xs text-slate-400 leading-relaxed list-disc pl-4 space-y-1">
+            ${emptyYears.length ? `<li><b class="text-amber-300">Anni senza contributi:</b> ${emptyYears.join(', ')}. Se quell'anno hai lavorato, il patronato può chiedere all'INPS di aggiungerli.</li>` : ''}
+            ${toVerify.length ? `<li><b class="text-amber-300">Reddito da verificare:</b> ${toVerify.join(', ')}. L'INPS deve ancora controllare il reddito da artigiano di quegli anni.</li>` : ''}
+          </ul>` : ''}
         </div>
 
         <!-- Stima importo -->
@@ -2426,7 +2515,7 @@
           <button onclick="document.getElementById('inps-file').click()" class="flex-1 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm font-semibold text-slate-200">📄 Carica estratto nuovo</button>
           <button onclick="clearPensionData()" class="py-2.5 px-4 rounded-xl bg-slate-800 border border-slate-700 text-sm text-slate-400">Cancella</button>
         </div>
-        <p class="text-[11px] text-slate-500 text-center">Estratto conto emesso il ${data.issued ? fmtDate(data.issued) : '—'} · dati salvati solo su questo telefono</p>`;
+        <p class="text-[11px] text-slate-500 text-center">${isCert ? 'ECOCERT' : 'Estratto conto'} emesso il ${data.issued ? fmtDate(data.issued) : '—'} · dati salvati solo su questo telefono</p>`;
 
       startPensionTimer(P.decorrenza);
     }
