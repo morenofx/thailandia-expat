@@ -2166,7 +2166,7 @@
 
     // ===================== AGGIORNA =====================
     // Dalla schermata Home non c'e' il tasto ricarica di Safari: questo scarica l'ultima versione
-    const APP_VERSION = "2026.12.31c";
+    const APP_VERSION = "2026.12.31d";
     // All'apertura (e quando torni sull'app) controlla se online c'e' una versione nuova
     async function checkForUpdate() {
       try {
@@ -2623,8 +2623,8 @@ Kind regards,
       ]},
       { id: 'banca', ico: '🏦', t: 'Residenza, conto e deposito', quando: 'Entro il giorno 25', passi: [
         { id: 'resid', t: 'Fai il certificato di residenza', d: "Molte banche lo vogliono. Prendi il numero all'edificio B e di' che ti serve per aprire un conto («bank account»). Costa circa 300 baht e spesso è pronto in giornata.", dove: V_IMM + ', edificio B e poi sportello 9', porta: ['Passaporto e copie: foto, visto, timbro di ingresso', '2 foto 4×5 cm', "Contratto d'affitto", 'Ricevuta TM.30'], link: ['Istruzioni e modulo', V_CLUB + 'ResidencyCertificate'] },
-        { id: 'apri', t: 'Apri un conto di risparmio', d: 'Chiedi un «savings account» con libretto, intestato solo a te. Ogni filiale decide a modo suo: se una dice no, prova la successiva.', dove: 'Bangkok Bank, Kasikornbank o Krungsri, filiali di Jomtien e Pattaya', porta: ['Passaporto con il visto Non-O', 'Patente o carta d’identità', 'Certificato di residenza', "Contratto d'affitto", 'Numero di telefono thailandese'] },
-        { id: 'invia', t: 'Manda 800.000 baht dal tuo conto italiano', d: "Il bonifico deve partire da un conto a tuo nome fuori dalla Thailandia. Manda qualcosa in più per coprire cambio e spese. Conserva la ricevuta." },
+        { id: 'apri', t: 'Apri un conto di risparmio', d: 'Prova prima Bangkok Bank, poi Kasikornbank: il confronto è nella scheda «Soldi». Chiedi un «savings account» con libretto, intestato solo a te. Ogni filiale decide a modo suo: se una dice no, prova la successiva.', dove: 'Filiali di Jomtien e Pattaya, dove sono abituati agli stranieri', porta: ['Passaporto con il visto Non-O', 'Patente o carta d’identità', 'Certificato di residenza', "Contratto d'affitto", 'Numero di telefono thailandese'] },
+        { id: 'invia', t: 'Manda 800.000 baht dal tuo conto italiano', d: "Il bonifico deve partire da un conto a tuo nome fuori dalla Thailandia. Manda qualcosa in più per coprire cambio e spese. Conserva la ricevuta e chiedi alla banca la «Credit Advice», la prova che i soldi arrivano dall'estero. Con Wise il versamento può sembrare nazionale.", link: ['Cosa spiega Wise (in inglese)', 'https://wise.com/gb/blog/thailand-fet'] },
         { id: 'duemesi', t: 'Lascia fermi i soldi per 2 mesi', d: 'Il saldo non deve mai scendere sotto 800.000 baht. Per questo il deposito va fatto nel primo mese: scrivi la data nella scheda «Date».' }
       ]},
       { id: 'est', ico: '📝', t: 'Chiedi un anno di permesso', quando: 'Ultimi 30 giorni dei 90', passi: [
@@ -2680,8 +2680,8 @@ Kind regards,
         { n: 'Motorizzazione di Bang Lamung', d: '143 Moo 3, Nong Pla Lai. Lun–ven, arriva presto', tel: ['+66 38 069 054', '+66 38 069 055'], map: 'Chonburi Provincial Land Transport Office Bang Lamung Branch' },
         { n: 'Ospedale pubblico di Bang Lamung', d: 'Costa meno, si parla meno inglese', tel: ['+66 38 411 551'], map: 'Banglamung Hospital' },
         { n: 'Polizia turistica di Pattaya', tel: ['+66 38 429 371'] },
-        { n: 'Bangkok Bank', d: 'Centralino per trovare la filiale', tel: ['1333', '+66 2 645 5555'], map: 'Bangkok Bank Jomtien' },
-        { n: 'Kasikornbank', d: 'Centralino, 2 per l’inglese', tel: ['+66 2 888 8888'], map: 'Kasikornbank Jomtien' },
+        { n: 'Bangkok Bank', d: 'Prima scelta per il deposito. Centralino per trovare la filiale', tel: ['1333', '+66 2 645 5555'], map: 'Bangkok Bank Jomtien' },
+        { n: 'Kasikornbank', d: 'Seconda scelta e conto spese. Centralino, 2 per l’inglese', tel: ['+66 2 888 8888'], map: 'Kasikornbank Jomtien' },
         { n: 'Pattaya City Expats Club', d: 'Istruzioni gratuite in inglese per fare tutto da soli', web: V_CLUB + 'Thai-Immigration' }
       ]},
       { g: 'Bangkok', c: [
@@ -2876,12 +2876,28 @@ Grazie,
           <a href="${VISTO_CITI_MAIL}" class="block text-center py-3.5 rounded-xl bg-slate-800 border border-slate-700 text-cyan-300 text-sm font-bold">✉️ Chiedi cambio e spese a Citibank</a>
           <div class="${card}"><p class="text-base font-bold text-white">Oltre al costo</p>
             <p class="text-sm text-slate-300 leading-relaxed mt-1"><b class="text-white">Wise:</b> mandi solo quello che spendi, e il resto rimane in Italia. Di norma le tasse thailandesi riguardano solo i soldi che porti lì.</p>
+            <p class="text-sm text-slate-300 leading-relaxed mt-2"><b class="text-white">Per non pagare due volte con Wise:</b> scegli «Invia» da euro a baht, dritto sul conto thailandese. Conversione e invio sono nella stessa spesa. Non convertire prima i soldi per poi spedirli, e paga con bonifico, non con la carta.</p>
             <p class="text-sm text-slate-300 leading-relaxed mt-2"><b class="text-white">INPS diretto:</b> non devi fare niente ogni mese, ma arriva tutta la pensione. Se non mandi la prova di esistenza in vita, i pagamenti si fermano.</p>
             <p class="text-sm text-slate-300 leading-relaxed mt-2"><b class="text-white">Il primo anno</b> è più prudente tenere la pensione in Italia e usare Wise. Poi confronti con i numeri veri.</p></div>
           <details class="${card}"><summary class="text-sm font-bold text-cyan-300 cursor-pointer">Cambia le tariffe</summary>
             <div class="flex gap-2 items-end mt-3">${campo('wfix', 'Wise fisso, €', s.wfix, '2.13')}${campo('wperc', 'Wise, %', s.wperc, '0.74')}</div>
             <div class="flex gap-2 mt-3">${campo('spesa', 'Spesa della banca thailandese per ogni accredito INPS, baht', s.spesa, '0')}</div></details>
           <p class="text-xs text-slate-400 leading-relaxed pb-2">Tariffe Wise viste a dicembre 2026: ricontrollale nella loro app. Secondo l'INPS, Citibank non può farti pagare commissioni. Il costo è calcolato rispetto al cambio scritto in alto, in «Baht per 1 €».</p>`;
+        const banca = (et, col, n, righe) => `<div class="${card}"><p class="text-xs font-bold uppercase tracking-wide ${col}">${et}</p><p class="text-lg font-black text-white mt-0.5">${n}</p>
+            ${righe.map(x => `<p class="text-sm text-slate-300 leading-relaxed mt-2"><b class="text-white">${x[0]}:</b> ${x[1]}</p>`).join('')}</div>`;
+        h += `<div class="pt-3"><h3 class="text-lg font-black text-white">Quale banca thailandese</h3>
+            <p class="text-sm text-slate-300 leading-relaxed mt-1">Una per il deposito del visto, l'altra per le spese. Se preferisci un solo conto, comincia dalla prima.</p></div>
+          ${banca('Prima scelta · deposito', 'text-emerald-400', 'Bangkok Bank', [
+            ['Perché', 'è tra le più indicate per chi ha un visto lungo ed è pratica dei documenti per i pensionati.'],
+            ['Attenzione', "può attivarti l'app solo dopo l'estensione di un anno. All'inizio usi libretto e sportello."],
+            ['Documenti', 'non pubblica una lista per gli stranieri: decide la filiale.']])}
+          ${banca('Seconda scelta · spese', 'text-cyan-300', 'Kasikornbank (KBank)', [
+            ['Perché', "la sua app K PLUS è molto usata per pagare con il QR. Sul sito scrive che accetta tutti i visti Non-Immigrant, quindi anche il Non-O."],
+            ['Attenzione', 'la filiale può chiedere altri documenti, come il certificato di residenza.'],
+            ['Se Bangkok Bank dice no', 'puoi usarla anche per il deposito.']])}
+          <div class="${card}"><p class="text-base font-bold text-white">Prima di versare, chiedi in filiale</p>
+            <ul class="text-sm text-slate-300 leading-relaxed mt-1 list-disc pl-5 space-y-1"><li>Fate la lettera per l'immigrazione in giornata?</li><li>Fate la «Credit Advice» se i soldi arrivano con Wise?</li><li>Quanto costa ricevere un bonifico dall'estero?</li><li>Quando posso attivare l'app?</li></ul></div>
+          <p class="text-xs text-slate-400 leading-relaxed pb-2">Il deposito va su un conto di risparmio semplice: rifiuta assicurazioni, investimenti e conti vincolati. La legge thailandese protegge fino a 1 milione di baht per persona in ogni banca. Consiglio basato su siti ufficiali e guide per stranieri di dicembre 2026: le filiali cambiano spesso regole.</p>`;
       } else if (vistoTab === 'contatti') {
         const bt = 'inline-flex items-center px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-cyan-300 text-sm font-bold';
         h += VISTO_CONTATTI.map(g => `<div><h3 class="text-base font-black text-white mb-2">${g.g}</h3><div class="space-y-2">${g.c.map(c => `<div class="${card}">
