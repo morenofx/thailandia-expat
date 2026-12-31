@@ -1206,7 +1206,7 @@
           }
 
           if (!Array.isArray(imported) && imported.visto && typeof imported.visto === 'object') {
-            const iv = imported.visto, base = { pens: iv.pens, cambio: iv.cambio, fatti: {}, date: {} };
+            const iv = imported.visto, base = { pens: +iv.pens || 0, cambio: +iv.cambio || 0, invio: +iv.invio || 0, citi: +iv.citi || 0, spesa: +iv.spesa || 0, wfix: +iv.wfix || 0, wperc: +iv.wperc || 0, fatti: {}, date: {} };
             Object.keys(iv.fatti || {}).forEach(k => { if (/^[\w.]+$/.test(k)) base.fatti[k] = 1; });
             Object.entries(iv.date || {}).forEach(([k, v]) => { if (/^\d{4}-\d{2}-\d{2}$/.test(v)) base.date[k] = v; });
             saveVisto(base); renderVisto();
@@ -2166,7 +2166,7 @@
 
     // ===================== AGGIORNA =====================
     // Dalla schermata Home non c'e' il tasto ricarica di Safari: questo scarica l'ultima versione
-    const APP_VERSION = "2026.12.31b";
+    const APP_VERSION = "2026.12.31c";
     // All'apertura (e quando torni sull'app) controlla se online c'e' una versione nuova
     async function checkForUpdate() {
       try {
@@ -2697,6 +2697,7 @@ Kind regards,
         { n: 'Consolato onorario, Torino', d: 'Via Giuseppe Baretti 3', tel: ['+39 011 1883 8405'], mail: 'thaiconsulatetorino@gmail.com' },
         { n: 'Consolato onorario, Genova', d: 'Via Domenico Fiasella 4', tel: ['+39 010 098 4416'], mail: 'genova@consolatothailandia.com' },
         { n: 'Consolato onorario, Napoli', d: 'Riviera di Chiaia 287', tel: ['+39 081 963 7170'], mail: 'thai.consulate.naples@scini.com' },
+        { n: 'Citibank per i pensionati INPS', d: 'Pensione pagata all’estero, cambio, esistenza in vita', tel: ['+39 02 6943 0693'], mail: 'inps.pensionati@citi.com', web: 'https://www.citibank.com/tts/sa/inps/index.html' },
         { n: 'INPS', d: 'Lun–ven 8–20, sabato 8–14, ora italiana', tel: ['+39 06 164164'], web: 'https://www.inps.it' }
       ]}
     ];
@@ -2707,7 +2708,8 @@ Kind regards,
       try { s = JSON.parse(localStorage.getItem(VISTO_KEY)); } catch (e) {}
       s = s && typeof s === 'object' ? s : {};
       return { fatti: s.fatti && typeof s.fatti === 'object' ? s.fatti : {},
-        date: s.date && typeof s.date === 'object' ? s.date : {}, pens: +s.pens || 0, cambio: +s.cambio || 36.3 };
+        date: s.date && typeof s.date === 'object' ? s.date : {}, pens: +s.pens || 0, cambio: +s.cambio || 36.3,
+        invio: +s.invio || 0, citi: +s.citi || 0, spesa: +s.spesa || 0, wfix: +s.wfix || 2.13, wperc: +s.wperc || 0.74 };
     }
     function saveVisto(s) { try { localStorage.setItem(VISTO_KEY, JSON.stringify(s)); } catch (e) { alert('Non riesco a salvare su questo telefono.'); } }
     function vistoFatti(s, f) { return f.passi.filter(p => s.fatti[f.id + '.' + p.id]).length; }
@@ -2722,6 +2724,27 @@ Kind regards,
       const n = parseFloat(String(v).replace(/\s/g, '').replace(',', '.'));
       const s = loadVisto(); s[k] = n > 0 ? n : 0; saveVisto(s); renderVisto();
     }
+    // Wise: tariffa fissa + percentuale sull'importo convertito, cambio di mercato.
+    // INPS/Citibank: nessuna commissione, ma cambio loro (da scrivere) + eventuale spesa della banca thai.
+    function vistoInvio(s) {
+      const a = s.invio || s.pens; if (!(a > s.wfix)) return null;
+      const wise = (a - s.wfix) / (1 + s.wperc / 100) * s.cambio;
+      const inps = s.citi ? a * s.citi - s.spesa : null;
+      const costo = b => (a - b / s.cambio) * 12; // euro persi in un anno rispetto al cambio di mercato
+      return { a, wise, inps, costoWise: costo(wise), costoInps: inps === null ? null : costo(inps), pari: (wise + s.spesa) / a };
+    }
+    const VISTO_CITI_MAIL = 'mailto:inps.pensionati@citi.com?subject=' + encodeURIComponent('Pensione INPS pagata in Thailandia: informazioni')
+      + '&body=' + encodeURIComponent(`Buongiorno,
+
+vorrei ricevere la pensione INPS su un conto bancario in Thailandia. Vi chiedo:
+
+1. Il pagamento arriva in baht o in euro?
+2. Quale cambio applicate e dove posso consultarlo?
+3. Ci sono spese a mio carico, anche di banche intermediarie?
+4. Quali moduli servono e ogni quanto va inviata la prova di esistenza in vita?
+
+Grazie,
+[NOME E COGNOME]`);
     async function vistoCopia(btn) {
       let ok = false;
       try { await navigator.clipboard.writeText(VISTO_EMAIL); ok = true; } catch (e) {}
@@ -2836,7 +2859,29 @@ Kind regards,
           ${s.pens ? riga(mese >= 65000, 'Solo pensione', `Servono 65.000 baht al mese. Tu ne hai circa ${fmtNum(Math.round(mese))}: ${mese >= 65000 ? 'basta.' : `mancano ${fmtNum(Math.round(65000 - mese))} baht al mese.`}`)
             + riga(null, 'Misto', manca ? `Pensione di un anno: circa ${fmtNum(Math.round(anno))} baht. Per arrivare a 800.000 servono altri <b>${fmtNum(Math.ceil(manca / 1000) * 1000)} baht</b> in banca, circa ${eur(manca)}. Tieni un margine per il cambio. Alcuni uffici vogliono almeno 400.000 baht in banca.` : 'La pensione di un anno supera già 800.000 baht.')
             : `<p class="text-sm text-slate-300">Scrivi la pensione e ti dico se basta da sola o quanto serve in banca.</p>`}
-          <p class="text-xs text-slate-400 leading-relaxed pb-2">Con pensione o misto Jomtien può chiedere una lettera dell'ambasciata sul reddito: scrivi prima a consolare.bangkok@esteri.it. Il deposito evita questo passaggio. Gli importi restano solo su questo telefono.</p>`;
+          <p class="text-xs text-slate-400 leading-relaxed">Con pensione o misto Jomtien può chiedere una lettera dell'ambasciata sul reddito: scrivi prima a consolare.bangkok@esteri.it. Il deposito evita questo passaggio. Gli importi restano solo su questo telefono.</p>`;
+        const v = vistoInvio(s), n2 = x => x.toFixed(2).replace('.', ','), diff = v && v.inps !== null ? v.inps - v.wise : 0;
+        const vince = !v || v.inps === null ? '' : Math.abs(diff) < 50 ? 'pari' : diff > 0 ? 'inps' : 'wise';
+        const col = (k, t, b, costo, nota) => `<div class="flex-1 min-w-0 rounded-xl border p-3 ${vince === k ? 'border-emerald-500 bg-emerald-950' : 'border-slate-700 bg-slate-900'}">
+            <p class="text-sm font-bold text-white">${t}</p>
+            <p class="text-xl font-black text-white mt-1">${b === null ? '?' : fmtNum(b)}</p><p class="text-xs text-slate-300">baht che arrivano al mese</p>
+            <p class="text-sm mt-2 text-slate-200">${costo === null ? nota : costo < 0 ? `Guadagni ${fmtNum(-costo)} € l'anno` : `Costa ${fmtNum(costo)} € l'anno`}</p></div>`;
+        h += `<div class="pt-3"><h3 class="text-lg font-black text-white">Come far arrivare la pensione</h3>
+            <p class="text-sm text-slate-300 leading-relaxed mt-1">Con Wise la ricevi in Italia e la mandi tu. Con l'INPS arriva da sola in Thailandia, tramite Citibank.</p></div>
+          <div class="flex gap-2 items-end">${campo('invio', 'Quanto mandi al mese, €', s.invio || s.pens, 'es. 1300')}${campo('citi', 'Cambio Citibank', s.citi, 'chiedilo')}</div>
+          ${v ? `<div class="flex gap-2">${col('wise', 'Wise', v.wise, v.costoWise)}${col('inps', 'INPS diretto', v.inps, v.costoInps, 'Manca il cambio Citibank')}</div>
+          <div class="${card}"><p class="text-base font-bold text-white">${vince === '' ? `L'INPS conviene se il cambio supera ${n2(v.pari)}` : vince === 'pari' ? 'Costano quasi uguale' : vince === 'inps' ? 'Conviene l’INPS diretto' : 'Conviene Wise'}</p>
+            <p class="text-sm text-slate-300 leading-relaxed mt-1">${vince === '' ? `Chiedi a Citibank quanti baht dà per 1 €. Sotto ${n2(v.pari)} spendi meno con Wise.` : vince === 'pari' ? 'Scegli quello più comodo per te.' : `Ti arrivano circa ${fmtNum(Math.abs(diff))} baht in più al mese, cioè ${fmtNum(Math.abs(diff) * 12 / c)} € l'anno.`}</p></div>`
+            : `<p class="text-sm text-slate-300">Scrivi quanto mandi al mese e ti mostro il confronto.</p>`}
+          <a href="${VISTO_CITI_MAIL}" class="block text-center py-3.5 rounded-xl bg-slate-800 border border-slate-700 text-cyan-300 text-sm font-bold">✉️ Chiedi cambio e spese a Citibank</a>
+          <div class="${card}"><p class="text-base font-bold text-white">Oltre al costo</p>
+            <p class="text-sm text-slate-300 leading-relaxed mt-1"><b class="text-white">Wise:</b> mandi solo quello che spendi, e il resto rimane in Italia. Di norma le tasse thailandesi riguardano solo i soldi che porti lì.</p>
+            <p class="text-sm text-slate-300 leading-relaxed mt-2"><b class="text-white">INPS diretto:</b> non devi fare niente ogni mese, ma arriva tutta la pensione. Se non mandi la prova di esistenza in vita, i pagamenti si fermano.</p>
+            <p class="text-sm text-slate-300 leading-relaxed mt-2"><b class="text-white">Il primo anno</b> è più prudente tenere la pensione in Italia e usare Wise. Poi confronti con i numeri veri.</p></div>
+          <details class="${card}"><summary class="text-sm font-bold text-cyan-300 cursor-pointer">Cambia le tariffe</summary>
+            <div class="flex gap-2 items-end mt-3">${campo('wfix', 'Wise fisso, €', s.wfix, '2.13')}${campo('wperc', 'Wise, %', s.wperc, '0.74')}</div>
+            <div class="flex gap-2 mt-3">${campo('spesa', 'Spesa della banca thailandese per ogni accredito INPS, baht', s.spesa, '0')}</div></details>
+          <p class="text-xs text-slate-400 leading-relaxed pb-2">Tariffe Wise viste a dicembre 2026: ricontrollale nella loro app. Secondo l'INPS, Citibank non può farti pagare commissioni. Il costo è calcolato rispetto al cambio scritto in alto, in «Baht per 1 €».</p>`;
       } else if (vistoTab === 'contatti') {
         const bt = 'inline-flex items-center px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-cyan-300 text-sm font-bold';
         h += VISTO_CONTATTI.map(g => `<div><h3 class="text-base font-black text-white mb-2">${g.g}</h3><div class="space-y-2">${g.c.map(c => `<div class="${card}">
