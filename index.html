@@ -1257,6 +1257,34 @@
     function getAiPin() { try { return localStorage.getItem(PIN_KEY) || ''; } catch (e) { return ''; } }
     function setAiPin(v) { try { v ? localStorage.setItem(PIN_KEY, v) : localStorage.removeItem(PIN_KEY); } catch (e) {} }
 
+    // il PIN lo chiedo solo se il server lo vuole (e se quello salvato e' sbagliato)
+    async function aiAsk(url, dati, tentativi) {
+      const ask = async (pin) => {
+        const r = await fetchWithRetry(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-App-Pin': pin },
+          body: JSON.stringify(dati)
+        }, tentativi);
+        return { response: r, result: await r.json().catch(() => ({})) };
+      };
+      let { response, result } = await ask(getAiPin());
+      if (response.status === 401) {
+        const hadPin = !!getAiPin();
+        setAiPin('');
+        const pin = (prompt(hadPin ? "PIN sbagliato. Scrivi il PIN dell'AI:" : "Scrivi il PIN dell'AI. Te lo chiedo una volta sola.") || "").trim();
+        if (!pin) throw new Error("serve il PIN dell'AI");
+        ({ response, result } = await ask(pin));
+        if (response.status === 401) throw new Error("PIN sbagliato, riprova");
+        setAiPin(pin);
+      }
+      if (!response.ok) throw new Error(result.error || `errore ${response.status}`);
+      return result;
+    }
+    function aiErrore(err) {
+      return /failed to fetch|load failed|networkerror/i.test(err.message)
+        ? "non riesco a raggiungere il server AI (sei collegato a internet?)" : err.message.replace(/\.+$/, '');
+    }
+
     async function handleGenerateCity(event) {
       event.preventDefault();
       const cityName = document.getElementById('new-city-input').value.trim();
@@ -1271,26 +1299,7 @@
       submitBtn.disabled = true;
 
       try {
-        // il PIN lo chiedo solo se il server lo vuole (e se quello salvato e' sbagliato)
-        const ask = async (pin) => {
-          const r = await fetchWithRetry(AI_ENDPOINT, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-App-Pin': pin },
-            body: JSON.stringify({ city: cityName })
-          });
-          return { response: r, result: await r.json().catch(() => ({})) };
-        };
-        let { response, result } = await ask(getAiPin());
-        if (response.status === 401) {
-          const hadPin = !!getAiPin();
-          setAiPin('');
-          const pin = (prompt(hadPin ? "PIN sbagliato. Scrivi il PIN dell'AI:" : "Scrivi il PIN dell'AI (NON la città: quella l'hai già scritta). Te lo chiedo una volta sola.") || "").trim();
-          if (!pin) throw new Error("serve il PIN dell'AI");
-          ({ response, result } = await ask(pin));
-          if (response.status === 401) throw new Error("PIN sbagliato, riprova");
-          setAiPin(pin);
-        }
-        if (!response.ok) throw new Error(result.error || `errore ${response.status}`);
+        const result = await aiAsk(AI_ENDPOINT, { city: cityName });
         const newCity = result.city;
         if (!newCity || !newCity.name) throw new Error("risposta vuota");
         newCity.id = (newCity.id || cityName.toLowerCase().replace(/[^a-z0-9]/g, '')) + '-' + Date.now().toString().slice(-4);
@@ -1312,9 +1321,7 @@
         setTimeout(() => openModal(newCity.id), 400);
 
       } catch (err) {
-        const msg = /failed to fetch|load failed|networkerror/i.test(err.message)
-          ? "non riesco a raggiungere il server AI (sei collegato a internet?)"
-          : err.message.replace(/\.+$/, '');
+        const msg = aiErrore(err);
         errorBox.textContent = `Non sono riuscito ad aggiungere la città: ${msg}.`;
         errorBox.classList.remove('hidden');
       } finally {
@@ -2168,7 +2175,7 @@
 
     // ===================== AGGIORNA =====================
     // Dalla schermata Home non c'e' il tasto ricarica di Safari: questo scarica l'ultima versione
-    const APP_VERSION = "2026.12.31h";
+    const APP_VERSION = "2026.12.31i";
     // All'apertura (e quando torni sull'app) controlla se online c'e' una versione nuova
     async function checkForUpdate() {
       try {
@@ -2827,13 +2834,43 @@ Grazie,
     function farmacoSet(i, k, v) {
       const l = loadFarmaci(); if (!l[i]) return;
       l[i][k] = k === 'nome' || k === 'nota' ? v : fNum(v);
-      if (k === 'prezzo' || k === 'pezzi' || k === 'giorno') l[i].nota = l[i].nota.replace(/^Prezzo da confermare\. /, '');
+      if (k === 'prezzo') l[i].nota = l[i].nota.replace(/^Prezzo da confermare\. /, '');
       saveFarmaci(l); renderVisto();
     }
     function farmacoNuovo() { const l = loadFarmaci(); l.push({ nome: '', prezzo: 0, pezzi: 30, giorno: 1 }); saveFarmaci(l); farmacoAperto = l.length - 1; renderVisto(); }
     function farmacoTogli(i) {
       const l = loadFarmaci(); if (!l[i] || !confirm(`Togliere «${l[i].nome || 'farmaco'}» dalla lista?`)) return;
       l.splice(i, 1); saveFarmaci(l); farmacoAperto = null; renderVisto();
+    }
+    // Foto della scatola: rimpicciolita sul telefono, letta dall'AI, mai salvata.
+    // Quante al giorno NON si indovina: resta vuoto e lo scrive l'utente.
+    let farmaciStato = null;
+    async function farmaciRiduci(f) {
+      const u = URL.createObjectURL(f);
+      try {
+        const im = new Image();
+        await new Promise((ok, no) => { im.onload = ok; im.onerror = () => no(new Error('non riesco ad aprire questa foto')); im.src = u; });
+        const k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), cv = document.createElement('canvas');
+        cv.width = Math.round(im.naturalWidth * k); cv.height = Math.round(im.naturalHeight * k);
+        cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+        return cv.toDataURL('image/jpeg', 0.85).split(',')[1];
+      } finally { URL.revokeObjectURL(u); }
+    }
+    async function farmaciFoto(ev) {
+      const f = ev.target.files[0]; ev.target.value = ''; if (!f || (farmaciStato && farmaciStato.attesa)) return;
+      farmaciStato = { attesa: true, t: "Leggo la scatola e cerco il prezzo. Ci vuole fino a un minuto." }; renderVisto();
+      try {
+        const res = await aiAsk(AI_ENDPOINT.replace(/city$/, 'farmaco'), { foto: await farmaciRiduci(f) }, 0);
+        const nuovi = (Array.isArray(res.farmaci) ? res.farmaci : []).map(x => {
+          const t = x.thai;
+          return { nome: `${x.principio || x.marca} ${x.dose || ''}`.trim(), giorno: 0, prezzo: t ? t.prezzo : 0, pezzi: t ? t.pezzi : x.pezzi,
+            nota: (t ? 'Prezzo da confermare. ' : '') + (x.marca ? `Sulla scatola: ${x.marca}. ` : '') + (t ? `Prezzo trovato dall'AI${t.prodotto ? ' per ' + t.prodotto : ''}.` : 'Prezzo in Thailandia non trovato: scrivilo tu.') };
+        });
+        if (!nuovi.length) throw new Error('non vedo il nome del farmaco. Riprova più vicino e con più luce');
+        const l = loadFarmaci(); farmacoAperto = l.length; saveFarmaci(l.concat(nuovi));
+        farmaciStato = { ok: true, t: `${nuovi.length === 1 ? 'Aggiunto 1 farmaco' : `Aggiunti ${nuovi.length} farmaci`} in fondo alla lista. Controlla nome e dose con la scatola e scrivi quanti ne prendi al giorno.` };
+      } catch (err) { farmaciStato = { t: `Non ha funzionato: ${aiErrore(err)}.` }; }
+      renderVisto();
     }
     function farmaciImporta(ev) {
       const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
@@ -2856,7 +2893,7 @@ Grazie,
             <p class="text-sm text-slate-300 mt-1">${fmtNum(Math.round(tot))} baht al mese · ${eur(tot * 12)} all'anno</p>
             ${totMarca > tot + 1 ? `<p class="text-sm text-slate-300 mt-1">Con le marche originali: circa ${eur(totMarca)} al mese.</p>` : ''}
             ${senza ? `<p class="text-sm text-amber-300 mt-1">${senza === 1 ? 'Un farmaco non è contato: mancano' : senza + ' farmaci non sono contati: mancano'} prezzo o dose.</p>` : ''}</div>`
-          : `<div class="${card}"><p class="text-base font-bold text-white">Quanto spenderai per i farmaci</p><p class="text-sm text-slate-300 leading-relaxed mt-1">Carica la tua lista oppure aggiungi i farmaci uno per uno. Restano solo su questo telefono e nel tuo backup.</p></div>`}
+          : `<div class="${card}"><p class="text-base font-bold text-white">Quanto spenderai per i farmaci</p><p class="text-sm text-slate-300 leading-relaxed mt-1">Carica la tua lista oppure aggiungi i farmaci uno per uno. La lista resta solo su questo telefono e nel tuo backup.</p></div>`}
         <div class="space-y-2">${l.map((x, i) => { const m = farmacoMese(x), ap = farmacoAperto === i;
           return `<div class="${card} !py-3"><button onclick="farmacoApri(${i})" aria-expanded="${ap}" class="w-full flex items-baseline justify-between gap-3 text-left">
               <span class="min-w-0 text-base font-bold text-white leading-snug">${fEsc(x.nome) || 'Nuovo farmaco'}</span>
@@ -2866,6 +2903,9 @@ Grazie,
               <div class="flex gap-2 items-end">${campo(i, 'prezzo', 'Scatola, baht', x.prezzo, '0', 1)}${campo(i, 'pezzi', 'Pezzi', x.pezzi, '30', 1)}${campo(i, 'giorno', 'Al giorno', x.giorno, '1', 1)}</div>
               ${campo(i, 'nota', 'Nota', x.nota, 'facoltativa')}
               <button onclick="farmacoTogli(${i})" class="w-full py-3 rounded-xl border border-rose-800 text-rose-300 text-sm font-bold">Togli dalla lista</button></div>` : ''}</div>`; }).join('')}</div>
+        ${farmaciStato ? `<p role="status" class="text-sm leading-relaxed rounded-xl border p-3 ${farmaciStato.attesa ? 'border-cyan-700 text-cyan-200' : farmaciStato.ok ? 'border-emerald-700 text-emerald-200' : 'border-rose-800 text-rose-200'}">${fEsc(farmaciStato.t)}</p>` : ''}
+        <label class="block text-center w-full py-3.5 rounded-xl bg-cyan-700 text-white text-base font-bold ${farmaciStato && farmaciStato.attesa ? 'opacity-50' : 'cursor-pointer'}">📷 Fotografa la scatola<input type="file" accept="image/*" onchange="farmaciFoto(event)" ${farmaciStato && farmaciStato.attesa ? 'disabled' : ''} class="hidden"></label>
+        <p class="text-xs text-slate-400 leading-relaxed">La foto va all'AI di Google e non resta nell'app. Inquadra solo la scatola, senza ricetta né nome.</p>
         <label class="block text-center cursor-pointer ${bt}">Carica la lista da un file<input type="file" accept=".json,application/json" onchange="farmaciImporta(event)" class="hidden"></label>
         <button onclick="farmacoNuovo()" class="${bt}">+ Aggiungi un farmaco</button>
         <div class="${card}"><p class="text-base font-bold text-white">In farmacia</p>
