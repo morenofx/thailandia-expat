@@ -117,6 +117,7 @@
     body[data-view="mete"] #cards-section,
     body[data-view="classifica"] #guide-section,
     body[data-view="guida"] #guide-section,
+    body[data-view="visto"] #visto-section,
     body[data-view="pensione"] #pension-section { display: block; }
     body[data-view="grafici"] #radar-section { display: grid; }
     /* su desktop "Pesi" e' gia' nella barra a sinistra: mostro la classifica */
@@ -246,7 +247,7 @@
           </div>
         </div>
         <div class="flex items-center gap-1">
-          <span class="badge-pill bg-cyan-950 text-cyan-300 border border-cyan-700/60 text-[10px] font-mono">1€≈38.5฿</span>
+          <span class="badge-pill bg-cyan-950 text-cyan-300 border border-cyan-700/60 text-[10px] font-mono">1€≈36.3฿</span>
 
         </div>
       </div>
@@ -303,6 +304,10 @@
         <button onclick="showView('pensione')" data-view-btn="pensione" class="side-nav-btn w-full text-left px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-cyan-900/40 text-slate-200 hover:text-cyan-300 border border-slate-700/60 transition flex items-center justify-between">
           <span class="flex items-center gap-2"><span>⏳</span> Pensione</span>
           <span class="text-[10px] text-amber-300">Contributi</span>
+        </button>
+        <button onclick="showView('visto')" data-view-btn="visto" class="side-nav-btn w-full text-left px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-cyan-900/40 text-slate-200 hover:text-cyan-300 border border-slate-700/60 transition flex items-center justify-between">
+          <span class="flex items-center gap-2"><span>🛂</span> Visto</span>
+          <span class="text-[10px] text-amber-300">Non-O</span>
         </button>
       </nav>
     </div>
@@ -370,7 +375,7 @@
       <!-- Pillola informativa pensionamento -->
     <div class="bg-slate-950/70 p-3 rounded-xl border border-slate-800 text-[11px] text-slate-300 leading-relaxed">
       <span class="text-amber-300 font-bold block mb-1">📌 Regola Visto 50+ / 60 Anni:</span>
-      Visto pensionistico (Non-O): deposito 800.000 THB (ca. 21.000€) in banca thai o pensione mensile di almeno 65.000 THB.
+      Visto pensionistico (Non-O): deposito 800.000 THB (ca. 22.000€) in banca thai o pensione mensile di almeno 65.000 THB.
     </div>
   </div>
 </aside>
@@ -554,6 +559,15 @@
       <div id="pension-body"></div>
     </section>
 
+    <!-- VISTO NON-O: guida a fasi (spunte e date solo sul telefono) -->
+    <section id="visto-section" class="space-y-4">
+      <div>
+        <span class="text-xs font-bold uppercase tracking-wider text-cyan-400">Visto pensionati Non-O</span>
+        <h2 class="text-lg sm:text-2xl font-black text-white">Un passo alla volta</h2>
+      </div>
+      <div id="visto-body" class="space-y-4 max-w-2xl"></div>
+    </section>
+
     <!-- STRATEGIC SUMMARY & DATING GUIDE BOX -->
     <section id="guide-section" class="bg-gradient-to-br from-slate-900 to-cardbg border border-bordercol rounded-2xl p-4 sm:p-6 shadow-xl">
       <h3 class="text-lg font-bold text-amber-300 flex items-center gap-2 mb-3">
@@ -605,9 +619,14 @@
       <span class="mt-1 text-[11px] font-semibold">Pensione</span>
       <span class="view-dot"></span>
     </button>
+    <button onclick="showView('visto')" data-view-btn="visto" class="view-btn flex-1 flex flex-col items-center pt-1.5 pb-0.5 text-slate-400 transition active:scale-95">
+      <span class="text-xl leading-none">🛂</span>
+      <span class="mt-1 text-[11px] font-semibold">Visto</span>
+      <span class="view-dot"></span>
+    </button>
     <button onclick="showView('pesi')" data-view-btn="pesi" class="view-btn flex-1 flex flex-col items-center pt-1.5 pb-0.5 text-slate-400 transition active:scale-95">
       <span class="text-xl leading-none">⚙️</span>
-      <span class="mt-1 text-[11px] font-semibold">Impostazioni</span>
+      <span class="mt-1 text-[11px] font-semibold">Opzioni</span>
       <span class="view-dot"></span>
     </button>
   </nav>
@@ -1131,7 +1150,8 @@
         creato: new Date().toISOString(),
         versioneApp: APP_VERSION,
         destinations: destinations,
-        pensione: withPension ? loadPensionData() : null
+        pensione: withPension ? loadPensionData() : null,
+        visto: loadVisto()
       };
       const name = `thai_expat_backup_${new Date().toISOString().slice(0, 10)}.json`;
       const json = JSON.stringify(payload, null, 2);
@@ -1183,6 +1203,14 @@
             savePensionData(pension);
             try { renderPension(); } catch (e2) {}
             pensionMsg = ' e i dati della pensione';
+          }
+
+          if (!Array.isArray(imported) && imported.visto && typeof imported.visto === 'object') {
+            const iv = imported.visto, base = { pens: iv.pens, cambio: iv.cambio, fatti: {}, date: {} };
+            Object.keys(iv.fatti || {}).forEach(k => { if (/^[\w.]+$/.test(k)) base.fatti[k] = 1; });
+            Object.entries(iv.date || {}).forEach(([k, v]) => { if (/^\d{4}-\d{2}-\d{2}$/.test(v)) base.date[k] = v; });
+            saveVisto(base); renderVisto();
+            pensionMsg += ' e i passi del visto';
           }
 
           document.getElementById('nav-count-badge').textContent = `${destinations.length} mete`;
@@ -2106,8 +2134,9 @@
     };
     function showView(view) {
       if (view === 'guida') view = 'classifica';
-      if (!['classifica', 'mete', 'grafici', 'pensione', 'pesi'].includes(view)) view = 'classifica';
+      if (!['classifica', 'mete', 'grafici', 'pensione', 'visto', 'pesi'].includes(view)) view = 'classifica';
       if (view === 'pensione') renderPension(); else stopPensionTimer();
+      if (view === 'visto') renderVisto();
       document.body.dataset.view = view;
       if (typeof toggleMapFull === 'function' && view !== 'mete') toggleMapFull(false);
       document.querySelectorAll('[data-view-btn]').forEach(b => {
@@ -2137,7 +2166,7 @@
 
     // ===================== AGGIORNA =====================
     // Dalla schermata Home non c'e' il tasto ricarica di Safari: questo scarica l'ultima versione
-    const APP_VERSION = "2026.11.15a";
+    const APP_VERSION = "2026.12.31a";
     // All'apertura (e quando torni sull'app) controlla se online c'e' una versione nuova
     async function checkForUpdate() {
       try {
@@ -2481,7 +2510,7 @@
             </div>
           </div>
           <p class="text-xs text-slate-400 leading-relaxed">All'anno: ${fmtEur(P.lordoAnno)} lordi, ${fmtEur(P.nettoAnno)} netti con le tasse italiane.
-            In baht: circa ${fmtNum(P.nettoMese * 38.5)} ฿ netti al mese.</p>
+            In baht: circa ${fmtNum(P.nettoMese * 36.3)} ฿ netti al mese.</p>
           <details class="text-xs text-slate-300">
             <summary class="cursor-pointer text-cyan-300 font-semibold py-1">Come l'ho calcolata</summary>
             <ul class="mt-2 space-y-1.5 leading-relaxed list-disc pl-4">
@@ -2538,6 +2567,305 @@
     }
     function stopPensionTimer() {
       if (pensionTimer) { clearInterval(pensionTimer); pensionTimer = null; }
+    }
+
+    // ===================== VISTO NON-O =====================
+    // Guida a fasi. Spunte, date e importi restano SOLO sul telefono (localStorage).
+    const VISTO_KEY = "thailandia_expat_visto_v1";
+    const VISTO_CHECKED = "31 dicembre 2026";
+    const VISTO_EMAIL = `Dear Sir or Madam,
+
+I am an Italian citizen over 50 and I live in Italy. I would like to apply for a Non-Immigrant O (Retirement) visa, 90 days, through the e-Visa website.
+
+Could you please confirm:
+
+1. Is an Italian bank statement showing the equivalent of 800,000 THB accepted as financial evidence?
+2. For how many months must the statements be, and do they need an English translation?
+3. Which document do you accept as "document indicating current location"?
+4. Is there any other document for retired applicants?
+5. How many weeks before departure should I apply?
+
+Thank you for your help.
+
+Kind regards,
+[NOME E COGNOME]`;
+    const V_CONS = 'https://ambbangkok.esteri.it/it/servizi-consolari-e-visti/servizi-per-il-cittadino-italiano/';
+    const V_CLUB = 'https://pcec.club/';
+    const V_IMM = 'Immigrazione di Jomtien, Soi 5';
+    // passo: t titolo, d cosa fare, dove, porta (lista), v = da verificare, link [testo, url], copy = email pronta
+    const VISTO_FASI = [
+      { id: 'prep', ico: '🧭', t: 'Preparati', quando: '6 mesi prima di partire', passi: [
+        { id: 'regole', t: 'Controlla che le regole siano ancora queste', d: "Apri la pagina ufficiale e confronta età, soldi e documenti con questa guida.", link: ["Pagina ufficiale dell'ambasciata", 'https://rome.thaiembassy.org/en/publicservice/non-immigrant-o-o-a?page=68e5241948bb65638f404703&menu=68e5243e327706491f0f0db3'] },
+        { id: 'soldi', t: 'Metti da parte i soldi', d: 'Servono 800.000 baht. Prima li mostri sul conto italiano per avere il visto, poi li sposti in Thailandia. Nella scheda «Soldi» vedi quanto fa in euro.' },
+        { id: 'pass', t: 'Guarda la scadenza del passaporto', d: 'Se scade entro 18 mesi, rinnovalo prima di partire: in Italia è più comodo.', dove: 'Questura o commissariato della tua zona', link: ['Prenota il passaporto', 'https://www.passaportonline.poliziadistato.it'] },
+        { id: 'pat', t: 'Chiedi il permesso internazionale di guida', d: 'Ti fa guidare nei primi mesi insieme alla patente italiana. Vale solo per le categorie che hai già: per lo scooter serve la A.', dove: 'Motorizzazione civile della tua provincia' },
+        { id: 'lavoro', t: 'Chiarisci le attività online', d: 'Con questo visto è vietato ogni lavoro. Se hai entrate online, chiedi a un avvocato thailandese prima di partire.', v: 1 },
+        { id: 'salute', t: 'Organizza le cure', d: 'Per il Non-O la polizza non è richiesta, ma le cure private sono care. Chiedi preventivi e guarda se escludono le malattie che hai già avuto.' }
+      ]},
+      { id: 'vistoA', ico: '🛂', t: "Chiedi il visto dall'Italia", quando: 'Circa 2 mesi prima', passi: [
+        { id: 'email', t: "Scrivi all'ambasciata a Roma", d: 'Togliti i dubbi prima di pagare. Copia questa email e metti il tuo nome. Se non rispondono, telefona dalle 14:30 alle 17:00.', dove: 'consolato@ambthai.it · 06 8622 051', copy: 1 },
+        { id: 'docs', t: 'Prepara i file da caricare', d: 'Sono i documenti chiesti da Roma. Salvali sul telefono, nitidi e leggibili.', porta: ['Pagina del passaporto con la foto', 'Fototessera recente', 'Documento che mostra dove ti trovi ora (chiedi quale accettano)', 'Prenotazione del viaggio, meglio se modificabile', 'Estratti conto con almeno 800.000 baht in euro, oppure prova di 65.000 baht al mese'] },
+        { id: 'conto', t: 'Fai domanda sul sito e-Visa', d: 'Scegli «Non-Immigrant O», motivo «Retirement», un ingresso. Costa 70 € e non devi andare a Roma. Usa solo il sito ufficiale.', link: ['Sito ufficiale e-Visa', 'https://www.thaievisa.go.th'] },
+        { id: 'ok', t: "Stampa l'email di approvazione", d: 'La mostri alla compagnia aerea e al controllo passaporti. Controlla che nome e numero di passaporto siano giusti.' }
+      ]},
+      { id: 'valigia', ico: '🧳', t: 'Prima di partire', quando: 'Ultimo mese in Italia', passi: [
+        { id: 'casa', t: 'Prenota un alloggio a Jomtien o Pattaya', d: "Chiedi subito al proprietario se registra il tuo arrivo (modulo TM.30) e se ti dà copia dei suoi documenti. Se dice di no, cerca un'altra casa." },
+        { id: 'id2', t: "Porta un secondo documento con foto", d: 'Le banche thailandesi lo chiedono oltre al passaporto. Va bene la patente italiana; porta anche la carta d’identità.' },
+        { id: 'farm', t: 'Prepara i farmaci', d: "Devono stare nella scatola originale. All'aeroporto li dichiari prima della dogana, all'ufficio Food and Drug Administration vicino ai bagagli.", porta: ['Ricetta in inglese con farmaco, motivo e quantità', 'Cartella clinica riassunta in inglese'], link: ["Regole sul sito dell'ambasciata", V_CONS + 'domande-frequenti/'] },
+        { id: 'inps', t: "Avvisa l'INPS", d: "Chiedi come ricevere la pensione dall'estero e quali prove servono ogni anno.", dove: 'INPS, 06 164 164' },
+        { id: 'tdac', t: "Compila la carta d'arrivo TDAC", d: 'Online, nei 3 giorni prima di arrivare. È gratis. Salva la ricevuta: a Jomtien te la chiedono.', link: ['Sito ufficiale TDAC', 'https://tdac.immigration.go.th'] }
+      ]},
+      { id: 'arrivo', ico: '✈️', t: 'Arrivo e prima settimana', quando: 'Giorni 1–7', passi: [
+        { id: 'timbro', t: 'Controlla il timbro sul passaporto', d: 'Deve dare 90 giorni. Fotografalo e scrivi la data di scadenza nella scheda «Date».', dove: 'Controllo passaporti, in aeroporto' },
+        { id: 'tm30', t: 'Fatti dare la ricevuta TM.30', d: "Il proprietario o l'albergo deve segnalare il tuo indirizzo entro 24 ore. Senza questa ricevuta non vai avanti. A Jomtien possono volere il tagliandino di carta: conservalo.", dove: V_IMM + ', edificio A' },
+        { id: 'contratto', t: 'Raccogli i documenti della casa', d: 'Li userai per banca, immigrazione e patente.', porta: ["Contratto d'affitto firmato", 'Copia del documento del proprietario', 'Copia del libretto della casa (house book)'] },
+        { id: 'sim', t: 'Prendi un numero thailandese', d: 'Serve per aprire il conto e usare la app della banca.', dove: 'Negozio AIS o True, con il passaporto' }
+      ]},
+      { id: 'banca', ico: '🏦', t: 'Residenza, conto e deposito', quando: 'Entro il giorno 25', passi: [
+        { id: 'resid', t: 'Fai il certificato di residenza', d: "Molte banche lo vogliono. Prendi il numero all'edificio B e di' che ti serve per aprire un conto («bank account»). Costa circa 300 baht e spesso è pronto in giornata.", dove: V_IMM + ', edificio B e poi sportello 9', porta: ['Passaporto e copie: foto, visto, timbro di ingresso', '2 foto 4×5 cm', "Contratto d'affitto", 'Ricevuta TM.30'], link: ['Istruzioni e modulo', V_CLUB + 'ResidencyCertificate'] },
+        { id: 'apri', t: 'Apri un conto di risparmio', d: 'Chiedi un «savings account» con libretto, intestato solo a te. Ogni filiale decide a modo suo: se una dice no, prova la successiva.', dove: 'Bangkok Bank, Kasikornbank o Krungsri, filiali di Jomtien e Pattaya', porta: ['Passaporto con il visto Non-O', 'Patente o carta d’identità', 'Certificato di residenza', "Contratto d'affitto", 'Numero di telefono thailandese'] },
+        { id: 'invia', t: 'Manda 800.000 baht dal tuo conto italiano', d: "Il bonifico deve partire da un conto a tuo nome fuori dalla Thailandia. Manda qualcosa in più per coprire cambio e spese. Conserva la ricevuta." },
+        { id: 'duemesi', t: 'Lascia fermi i soldi per 2 mesi', d: 'Il saldo non deve mai scendere sotto 800.000 baht. Per questo il deposito va fatto nel primo mese: scrivi la data nella scheda «Date».' }
+      ]},
+      { id: 'est', ico: '📝', t: 'Chiedi un anno di permesso', quando: 'Ultimi 30 giorni dei 90', passi: [
+        { id: 'fogli', t: 'Prepara i documenti il giorno prima', d: 'Firma ogni fotocopia con la tua firma. Copie e foto si fanno anche nel negozio accanto all’ufficio.', porta: ['Modulo TM.7 compilato', '1 foto 4×6 cm', 'Passaporto e copie: foto, visto Non-O, timbro di ingresso', 'Copia della TDAC', "Contratto d'affitto, documento del proprietario e libretto della casa", 'Ricevuta TM.30', '1.900 baht in contanti'], link: ['Lista per Jomtien (in inglese)', V_CLUB + 'CHECKLISTS-Extensions-of-Stay'] },
+        { id: 'bancaoggi', t: 'La mattina stessa passa in banca', d: 'Fai un piccolo versamento, aggiorna il libretto e fotocopialo. Poi chiedi la «bank letter for immigration», la lettera con nome, conto e saldo.', dove: 'La tua filiale, con passaporto e libretto' },
+        { id: 'fatto', t: 'Presenta la domanda', d: "Prendi il numero all'edificio B e aspetta. Firmi due fogli di avviso, fai la foto e paghi. Vai presto, meglio da martedì a giovedì. Vestiti in ordine.", dove: V_IMM + ' · lun–ven 8:30–12 e 13–16:30' },
+        { id: 'ritira', t: 'Ritira il passaporto', d: "Chiedi quando tornare e conserva il foglietto. Controlla la nuova data, poi scrivila nella scheda «Date»." }
+      ]},
+      { id: 'dopo', ico: '🔁', t: 'Resta in regola', quando: 'Durante l’anno', passi: [
+        { id: 'aire', t: "Iscriviti all'AIRE", d: "Entro 90 giorni dall'arrivo, gratis e online. In ritardo rischi una multa. Prima chiedi alla tua ASL che cosa cambia per le cure in Italia.", porta: ['Passaporto con la pagina del visto', "Contratto d'affitto"], link: ['Portale Fast It', 'https://serviziconsolari.esteri.it/ScoFE/index.sco'] },
+        { id: 'nov', t: "Conferma l'indirizzo ogni 90 giorni", d: 'È il modulo TM.47, gratis. Si fa da 15 giorni prima a 7 giorni dopo. La prima volta vai di persona, poi anche online. Se esci dal Paese il conto riparte.', dove: V_IMM + ', edificio A', link: ['Dichiarazione online', 'https://tm47.immigration.go.th/tm47/'] },
+        { id: 'tre', t: 'Non toccare il deposito per 3 mesi', d: "Resta a 800.000 baht per 3 mesi dopo l'estensione. Poi puoi usarne una parte, ma mai sotto 400.000." },
+        { id: 'rientro', t: 'Prima di un viaggio fai il re-entry', d: "È il permesso di rientro, modulo TM.8. Se esci senza, perdi l'anno di permesso. Costa 1.000 baht per un viaggio, 3.800 per più viaggi.", dove: V_IMM },
+        { id: 'tasse', t: 'Chiarisci le tasse', d: 'Con 180 giorni in un anno diventi residente fiscale thailandese. Senti un commercialista su pensione e soldi trasferiti.', v: 1 },
+        { id: 'vita', t: "Rispondi alla prova di esistenza in vita", d: "Se la pensione è pagata all'estero, Citibank ti manda un modulo per conto dell'INPS. Se non rispondi, i pagamenti possono fermarsi. A Bangkok c'è un patronato abilitato.", dove: 'Patronato SI.NA.LP, nei «Contatti»' }
+      ]},
+      { id: 'rinnovo', ico: '📅', t: 'Rinnova ogni anno', quando: 'Ultimi 30 giorni del permesso', passi: [
+        { id: 'riporta', t: 'Riporta il deposito a 800.000 baht', d: 'Almeno 2 mesi prima della domanda. Tieni qualche giorno di margine.' },
+        { id: 'libretto', t: 'Controlla il libretto della banca', d: 'Deve mostrare i movimenti di 12 mesi. Aggiornalo spesso, altrimenti la banca deve stamparti gli estratti conto.' },
+        { id: 'domanda', t: 'Rifai la domanda', d: 'Stessi documenti del primo anno, stessa tassa di 1.900 baht. Chiedi la lista aggiornata qualche settimana prima.', dove: V_IMM }
+      ]},
+      { id: 'passaporto', extra: 1, ico: '📕', t: 'Rinnovare il passaporto', quando: 'Se vivi già in Thailandia', passi: [
+        { id: 'aire', t: "Controlla di essere iscritto all'AIRE", d: "Se sei iscritto e hai tutti i documenti, il passaporto te lo danno il giorno dell'appuntamento. Se non sei iscritto possono volerci settimane o mesi." },
+        { id: 'prenota', t: "Prenota l'appuntamento", d: "Muoviti quando mancano più di 6 mesi alla scadenza. I posti finiscono: prenota almeno un mese e mezzo prima.", link: ['Prenot@mi', 'https://prenotami.esteri.it'] },
+        { id: 'vai', t: "Vai all'ambasciata d'Italia", d: 'Il nuovo passaporto vale 10 anni. Quello vecchio te lo ridanno annullato: tienilo, dentro ci sono visto e timbri.', dove: 'CRC Tower, 27° piano, 87 Wireless Road, Bangkok', porta: ['Modulo di richiesta compilato e firmato', 'Passaporto attuale', '2 foto recenti con sfondo bianco', '116 € pagati in baht, in contanti', "Se hai figli minori, chiedi prima quale dichiarazione serve"], link: ['Pagina ufficiale e modulo', V_CONS + 'passaporti-e-carte-didentita/'] },
+        { id: 'timbri', t: 'Fai spostare i timbri', d: "Porta tutti e due i passaporti e chiedi il «transfer stamp» sul nuovo. Chiedi all'ambasciata se ti serve anche una sua lettera.", dove: V_IMM, v: 1 },
+        { id: 'avvisa', t: 'Avvisa la banca', d: 'Porta il passaporto nuovo in filiale. La prima conferma dei 90 giorni va fatta di persona.' },
+        { id: 'perso', t: 'Se lo perdi o te lo rubano', d: "Fai denuncia alla polizia turistica (1155), poi vai all'ambasciata. In orario di apertura ti ricevono anche senza appuntamento per il documento di emergenza." }
+      ]},
+      { id: 'patente', extra: 1, ico: '🚗', t: 'Prendere la patente thailandese', quando: 'Dopo il visto di lunga durata', passi: [
+        { id: 'traduci', t: 'Fai tradurre la patente italiana', d: "In inglese o in thailandese. Sul sito dell'ambasciata trovi un elenco di traduttori. La patente deve essere valida.", link: ['Istruzioni ufficiali', V_CONS + 'autoveicoli-e-patenti-di-guida/'] },
+        { id: 'vidima', t: 'Fai timbrare la traduzione', d: "Serve l'appuntamento su Prenot@mi. Costa 30 €, pagati in baht. Se hai anche il passaporto da fare, prova a unire i due viaggi.", dove: "Ambasciata d'Italia a Bangkok, 27° piano", porta: ['Patente italiana', 'Traduzione già fatta', 'Passaporto'], link: ['Prenot@mi', 'https://prenotami.esteri.it'] },
+        { id: 'resid', t: 'Prendi il certificato di residenza', d: "Stessa procedura usata per la banca. Sul modulo scrivi che serve per la patente («driving licence»). Costa circa 300 baht.", dove: V_IMM + ', edificio B e poi sportello 9' },
+        { id: 'medico', t: 'Fai il certificato medico', d: "Vale 30 giorni: fallo per ultimo. Chiedi un «medical certificate for driving licence».", dove: 'Una clinica di Jomtien o Pattaya' },
+        { id: 'app', t: "Prendi l'appuntamento", d: "Vai di persona con patente e passaporto: ti danno la data e la lista esatta dei documenti. Chiedi anche del corso online di un'ora.", dove: 'Motorizzazione di Bang Lamung · 038 069 054' },
+        { id: 'esame', t: 'Fai i controlli e ritira la patente', d: 'Provano vista, colori e riflessi. Se accettano la tua patente, di solito niente teoria e niente guida. Tasse: 205 baht per l’auto, 105 per la moto.', dove: 'Motorizzazione di Bang Lamung', porta: ['Passaporto e copie', 'Patente italiana e traduzione timbrata', 'Certificato di residenza', 'Certificato medico', 'Prova del corso online'], v: 1 },
+        { id: 'ita', t: 'Tieni viva la patente italiana', d: "Se sei iscritto all'AIRE la rinnovi in ambasciata, da 4 mesi prima fino a 5 anni dopo la scadenza. Per la visita consigliano il BNH Hospital di Bangkok, che ha il modulo italiano. Al ritorno in Italia va confermata in Motorizzazione." }
+      ]}
+    ];
+    // tel sempre con prefisso internazionale (tranne i numeri brevi): funziona da ogni telefono
+    const VISTO_CONTATTI = [
+      { g: 'Emergenze in Thailandia', c: [
+        { n: 'Ambulanza', tel: ['1669'] },
+        { n: 'Polizia turistica', d: 'Parlano inglese, 24 ore su 24', tel: ['1155'] },
+        { n: 'Polizia', tel: ['191'] },
+        { n: 'Bangkok Hospital Pattaya', d: 'Ospedale privato con pronto soccorso, Sukhumvit Road km 143', tel: ['+66 38 259 999', '1719'], map: 'Bangkok Hospital Pattaya' },
+        { n: "Ambasciata d'Italia, solo emergenze", d: 'Lun–ven 17–22, festivi 8–22', tel: ['+66 81 825 6103'] },
+        { n: 'Farnesina, Unità di crisi', d: 'Fuori da quegli orari, solo casi gravissimi', tel: ['+39 06 3691 2790'] }
+      ]},
+      { g: 'Jomtien e Pattaya', c: [
+        { n: 'Immigrazione di Jomtien', d: '75/265 Moo 12, Jomtien Beach Road Soi 5. Lun–ven 8:30–12 e 13–16:30', tel: ['+66 38 252 750', '+66 38 252 751'], map: 'Chonburi Immigration Office Jomtien Soi 5' },
+        { n: "Corrispondente consolare d'Italia", d: '306/2 Thappraya Road, Moo 12, Nongprue. Solo su appuntamento. È il tuo primo contatto italiano in zona', tel: ['+66 82 950 5181', '+66 62 127 8812'], mail: 'consolare.est.th@gmail.com', map: '306/2 Thappraya Road, Nongprue, Bang Lamung, Chonburi' },
+        { n: 'Motorizzazione di Bang Lamung', d: '143 Moo 3, Nong Pla Lai. Lun–ven, arriva presto', tel: ['+66 38 069 054', '+66 38 069 055'], map: 'Chonburi Provincial Land Transport Office Bang Lamung Branch' },
+        { n: 'Ospedale pubblico di Bang Lamung', d: 'Costa meno, si parla meno inglese', tel: ['+66 38 411 551'], map: 'Banglamung Hospital' },
+        { n: 'Polizia turistica di Pattaya', tel: ['+66 38 429 371'] },
+        { n: 'Bangkok Bank', d: 'Centralino per trovare la filiale', tel: ['1333', '+66 2 645 5555'], map: 'Bangkok Bank Jomtien' },
+        { n: 'Kasikornbank', d: 'Centralino, 2 per l’inglese', tel: ['+66 2 888 8888'], map: 'Kasikornbank Jomtien' },
+        { n: 'Pattaya City Expats Club', d: 'Istruzioni gratuite in inglese per fare tutto da soli', web: V_CLUB + 'Thai-Immigration' }
+      ]},
+      { g: 'Bangkok', c: [
+        { n: "Ambasciata d'Italia, ufficio consolare", d: 'CRC Tower, 27° piano, 87 Wireless Road. Lun–ven 9:30–12:30, giovedì anche 14:30–16:30. Su appuntamento', tel: ['+66 2 250 4970'], mail: 'consolare.bangkok@esteri.it', web: 'https://ambbangkok.esteri.it/it/', map: 'CRC Tower All Seasons Place Wireless Road Bangkok' },
+        { n: 'Patronato SI.NA.LP Thailandia', d: 'Pensione, cedolino, esistenza in vita. Atlas Asoke, 18 Ratchadaphisek Road', tel: ['+66 96 928 0331'], mail: 'sinalp.thailand@hotmail.com' },
+        { n: 'BNH Hospital', d: 'Visita per rinnovare la patente italiana. 9/1 Convent Road, Silom', tel: ['+66 2 686 2700'], map: 'BNH Hospital Bangkok' }
+      ]},
+      { g: 'In Italia', c: [
+        { n: 'Ambasciata di Thailandia a Roma', d: 'Via Nomentana 132. Informazioni al telefono 14:30–17', tel: ['+39 06 8622 051'], mail: 'info@ambthai.it', web: 'https://rome.thaiembassy.org/en/index' },
+        { n: 'Ambasciata a Roma, sezione consolare', d: 'Visti. Su appuntamento, 9:30–13', tel: ['+39 06 8622 0526', '+39 06 8622 0527'], mail: 'consolato@ambthai.it' },
+        { n: 'Consolato onorario, Milano', d: 'Viale Berengario 15', tel: ['+39 02 460299'], mail: 'royalthaicongenmilan@libero.it' },
+        { n: 'Consolato onorario, Venezia e Triveneto', d: 'San Marco 1808', tel: ['+39 041 241 2370'], mail: 'consolato@consolatotailandia.it' },
+        { n: 'Consolato onorario, Torino', d: 'Via Giuseppe Baretti 3', tel: ['+39 011 1883 8405'], mail: 'thaiconsulatetorino@gmail.com' },
+        { n: 'Consolato onorario, Genova', d: 'Via Domenico Fiasella 4', tel: ['+39 010 098 4416'], mail: 'genova@consolatothailandia.com' },
+        { n: 'Consolato onorario, Napoli', d: 'Riviera di Chiaia 287', tel: ['+39 081 963 7170'], mail: 'thai.consulate.naples@scini.com' },
+        { n: 'INPS', d: 'Lun–ven 8–20, sabato 8–14, ora italiana', tel: ['+39 06 164164'], web: 'https://www.inps.it' }
+      ]}
+    ];
+
+    let vistoTab = 'fasi', vistoFase = null;
+    function loadVisto() {
+      let s = null;
+      try { s = JSON.parse(localStorage.getItem(VISTO_KEY)); } catch (e) {}
+      s = s && typeof s === 'object' ? s : {};
+      return { fatti: s.fatti && typeof s.fatti === 'object' ? s.fatti : {},
+        date: s.date && typeof s.date === 'object' ? s.date : {}, pens: +s.pens || 0, cambio: +s.cambio || 36.3 };
+    }
+    function saveVisto(s) { try { localStorage.setItem(VISTO_KEY, JSON.stringify(s)); } catch (e) { alert('Non riesco a salvare su questo telefono.'); } }
+    function vistoFatti(s, f) { return f.passi.filter(p => s.fatti[f.id + '.' + p.id]).length; }
+
+    function vistoGo(tab, fase) {
+      vistoTab = tab; vistoFase = fase || null; renderVisto();
+      document.getElementById('main-content-scroll').scrollTop = 0;
+    }
+    function vistoToggle(k) { const s = loadVisto(); if (s.fatti[k]) delete s.fatti[k]; else s.fatti[k] = 1; saveVisto(s); renderVisto(); }
+    function vistoData(k, v) { const s = loadVisto(); if (/^\d{4}-\d{2}-\d{2}$/.test(v)) s.date[k] = v; else delete s.date[k]; saveVisto(s); renderVisto(); }
+    function vistoNum(k, v) {
+      const n = parseFloat(String(v).replace(/\s/g, '').replace(',', '.'));
+      const s = loadVisto(); s[k] = n > 0 ? n : 0; saveVisto(s); renderVisto();
+    }
+    async function vistoCopia(btn) {
+      let ok = false;
+      try { await navigator.clipboard.writeText(VISTO_EMAIL); ok = true; } catch (e) {}
+      if (!ok) { const a = document.getElementById('visto-email'); a.focus(); a.select(); try { ok = document.execCommand('copy'); } catch (e) {} }
+      btn.textContent = ok ? '✓ Copiata' : 'Tieni premuto sul testo per copiarlo';
+    }
+
+    // --- date: sempre a mezzogiorno, cosi' l'ora legale non sposta il giorno
+    function vD(iso) { if (!iso) return null; const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d, 12); }
+    function vG(d, n) { const r = new Date(d); r.setDate(r.getDate() + n); return r; }
+    function vM(d, n) { // mesi interi, 30 nov + 3 mesi = 28 feb
+      const r = new Date(d.getFullYear(), d.getMonth() + n, 1, 12);
+      r.setDate(Math.min(d.getDate(), new Date(r.getFullYear(), r.getMonth() + 1, 0).getDate())); return r;
+    }
+    function vF(d) { return d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }); }
+
+    function vistoScadenze(s) {
+      const arr = vD(s.date.arrivo), dep = vD(s.date.deposito), est = vD(s.date.estensione);
+      const stima = !s.date.scadenza && arr;
+      const fine = vD(s.date.scadenza) || (stima ? vG(arr, 89) : null);
+      const out = [];
+      const add = (d, t, n, dal) => out.push({ d, t, n, dal });
+      if (arr) {
+        add(arr, 'Compila la TDAC', 'Entro il giorno di arrivo', vG(arr, -3));
+        add(vG(arr, 90), "Iscriviti all'AIRE", '90 giorni dal trasferimento');
+      }
+      if (fine && !est) {
+        add(vM(fine, -2), 'Ultimo giorno per versare il deposito', 'Per avere 2 mesi pieni alla scadenza. Meglio prima');
+        add(fine, "Chiedi l'estensione di un anno", (stima ? 'Data stimata: scrivi quella del timbro. ' : '') + "Non aspettare l'ultimo giorno", vG(fine, -30));
+      }
+      if (dep && !est) add(vM(dep, 2), 'Il deposito compie 2 mesi', 'Da qui vale per la domanda');
+      if (est) {
+        add(vM(est, 3), 'Fine dei 3 mesi intoccabili', 'Dopo puoi scendere, mai sotto 400.000');
+        if (fine) {
+          const r = vM(fine, 12);
+          add(vM(r, -2), 'Deposito di nuovo a 800.000', '2 mesi prima del rinnovo');
+          add(r, "Rinnova l'estensione", 'Controlla la data sul timbro', vG(r, -30));
+        }
+      }
+      const pass = vD(s.date.passaporto), pat = vD(s.date.patente);
+      if (pass) add(vM(pass, -7), 'Rinnova il passaporto', 'Prenota prima che manchino 6 mesi alla scadenza', vM(pass, -12));
+      if (pat) add(pat, 'Rinnova la patente italiana', "In ambasciata, se sei iscritto all'AIRE", vM(pat, -4));
+      const ing = vD(s.date.ingresso) || arr;
+      if (ing) {
+        let n = vG(ing, 89); const oggi = new Date(); oggi.setHours(0, 0, 0, 0);
+        while (vG(n, 7) < oggi) n = vG(n, 90);
+        add(vG(n, 7), 'Dichiarazione dei 90 giorni', 'Stima: vale la data sulla ricevuta', vG(n, -15));
+      }
+      return out.sort((a, b) => a.d - b.d);
+    }
+
+    function renderVisto() {
+      const el = document.getElementById('visto-body'); if (!el) return;
+      const s = loadVisto(), fasi = VISTO_FASI.filter(x => !x.extra), extra = VISTO_FASI.filter(x => x.extra);
+      const card = 'bg-cardbg border border-bordercol rounded-2xl p-4';
+      const tab = (k, t) => `<button onclick="vistoGo('${k}')" class="flex-1 py-2.5 rounded-lg text-[13px] font-bold ${vistoTab === k ? 'bg-cyan-700 text-white' : 'text-slate-300'}">${t}</button>`;
+      let h = `<div class="flex gap-1 bg-slate-900 border border-bordercol rounded-xl p-1">${tab('fasi', 'Passi')}${tab('soldi', 'Soldi')}${tab('date', 'Date')}${tab('contatti', 'Contatti')}</div>`;
+
+      const f = vistoTab === 'fasi' && VISTO_FASI.find(x => x.id === vistoFase);
+      if (f) {
+        const i = fasi.indexOf(f), next = i < 0 ? null : fasi[i + 1], n = vistoFatti(s, f);
+        h += `<div>
+          <p class="text-sm text-amber-300 font-semibold">${i < 0 ? '' : `Fase ${i + 1} di ${fasi.length} · `}${f.quando}</p>
+          <h3 class="text-xl font-black text-white mt-0.5">${f.ico} ${f.t}</h3>
+          <p class="text-sm text-slate-400 mt-0.5">${n} di ${f.passi.length} fatti</p></div>
+          <div class="space-y-2.5">${f.passi.map(p => {
+            const k = f.id + '.' + p.id, ok = !!s.fatti[k];
+            return `<div class="${card} ${ok ? 'opacity-70' : ''}">
+              <button onclick="vistoToggle('${k}')" role="checkbox" aria-checked="${ok}" class="w-full flex items-start gap-3 text-left">
+                <span class="shrink-0 w-7 h-7 rounded-lg border-2 flex items-center justify-center text-base font-black ${ok ? 'bg-emerald-500 border-emerald-500 text-slate-950' : 'border-slate-500 text-transparent'}">✓</span>
+                <span class="min-w-0"><span class="block text-base font-bold text-white leading-snug">${p.t}</span>
+                <span class="block text-sm text-slate-300 leading-relaxed mt-1">${p.d}</span>
+                ${p.dove ? `<span class="block text-sm text-slate-100 leading-relaxed mt-2"><b class="text-cyan-300">Dove:</b> ${p.dove}</span>` : ''}
+                ${p.porta ? `<span class="block text-sm text-slate-100 mt-2"><b class="text-amber-300">Cosa serve:</b>${p.porta.map(x => `<span class="flex gap-2 leading-snug mt-1.5"><span class="text-amber-300">•</span><span>${x}</span></span>`).join('')}</span>` : ''}
+                ${p.v ? '<span class="inline-block mt-2 text-xs font-bold text-amber-300 border border-amber-700 rounded-md px-2 py-0.5">Da verificare</span>' : ''}</span>
+              </button>
+              ${p.link ? `<a href="${p.link[1]}" target="_blank" rel="noopener" class="block mt-3 ml-10 py-2.5 px-3 rounded-xl bg-slate-800 border border-slate-700 text-cyan-300 text-sm font-bold">${p.link[0]} ↗</a>` : ''}
+              ${p.copy ? `<textarea id="visto-email" readonly rows="6" class="block w-full mt-3 p-3 rounded-xl bg-slate-950 border border-slate-700 text-slate-300">${VISTO_EMAIL}</textarea>
+                <button onclick="vistoCopia(this)" class="w-full mt-2 py-3 rounded-xl bg-slate-800 border border-slate-700 text-cyan-300 text-sm font-bold">Copia l'email</button>` : ''}
+            </div>`; }).join('')}</div>
+          <div class="flex gap-2 pb-2">
+            <button onclick="vistoGo('fasi')" class="flex-1 py-3.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-sm font-bold">Tutte le fasi</button>
+            ${next ? `<button onclick="vistoGo('fasi','${next.id}')" class="flex-1 py-3.5 rounded-xl bg-cyan-700 text-white text-sm font-bold">Fase dopo →</button>` : ''}
+          </div>`;
+      } else if (vistoTab === 'fasi') {
+        const tot = fasi.reduce((a, x) => a + x.passi.length, 0), fatti = fasi.reduce((a, x) => a + vistoFatti(s, x), 0);
+        const ora = fasi.find(x => vistoFatti(s, x) < x.passi.length);
+        const passo = ora && ora.passi.find(p => !s.fatti[ora.id + '.' + p.id]);
+        const riga = (x, num) => { const n = vistoFatti(s, x), ok = n === x.passi.length;
+          return `<button onclick="vistoGo('fasi','${x.id}')" class="w-full flex items-center gap-3 text-left ${card} !py-3">
+            <span class="shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-sm font-black ${ok ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-200'}">${ok ? '✓' : num}</span>
+            <span class="flex-1 min-w-0"><span class="block text-base font-bold text-white leading-snug">${x.t}</span><span class="block text-sm text-slate-400">${x.quando}</span></span>
+            <span class="text-sm font-mono text-slate-300">${n}/${x.passi.length}</span></button>`; };
+        h += `<div class="${card}">
+            <p class="text-sm text-slate-300">${passo ? 'Prossimo passo' : 'Hai finito tutti i passi'}</p>
+            ${passo ? `<p class="text-xl font-black text-white mt-0.5">${passo.t}</p>` : ''}
+            <div class="h-2 rounded-full bg-slate-800 mt-3 overflow-hidden"><div class="h-full bg-emerald-500" style="width:${Math.round(fatti / tot * 100)}%"></div></div>
+            <p class="text-sm text-slate-400 mt-1.5">${fatti} passi su ${tot}</p>
+            ${passo ? `<button onclick="vistoGo('fasi','${ora.id}')" class="w-full mt-3 py-3.5 rounded-xl bg-cyan-700 text-white text-base font-bold">${fatti ? 'Continua' : 'Inizia'}</button>` : ''}
+          </div>
+          <div class="space-y-2">${fasi.map((x, i) => riga(x, i + 1)).join('')}</div>
+          <h3 class="text-base font-black text-white pt-2">Altre pratiche</h3>
+          <div class="space-y-2">${extra.map(x => riga(x, x.ico)).join('')}</div>
+          <p class="text-xs text-slate-400 leading-relaxed pb-2">Tutto si fa da soli, senza agenzie. Regole controllate il ${VISTO_CHECKED}: visto, passaporto e AIRE sui siti delle ambasciate; Jomtien, banche e patente su guide di chi vive lì. Decide sempre lo sportello: prima di andare, telefona.</p>`;
+      } else if (vistoTab === 'soldi') {
+        const c = s.cambio, mese = s.pens * c, anno = mese * 12, manca = Math.max(0, 800000 - anno);
+        const eur = b => fmtNum(Math.ceil(b / c / 100) * 100) + ' €';
+        const riga = (ok, t, d) => `<div class="${card}"><p class="text-base font-bold text-white">${t}</p><p class="text-sm leading-relaxed mt-1 ${ok === false ? 'text-rose-300' : ok ? 'text-emerald-300' : 'text-slate-300'}">${d}</p></div>`;
+        const campo = (k, l, v, ph) => `<label class="block flex-1"><span class="block text-sm text-slate-300 mb-1">${l}</span><input inputmode="decimal" value="${v || ''}" placeholder="${ph}" onchange="vistoNum('${k}', this.value)" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-3 text-white"></label>`;
+        h += `<div class="flex gap-2">${campo('pens', 'Pensione netta al mese, €', s.pens, 'es. 1500')}${campo('cambio', 'Baht per 1 €', s.cambio, '36.3')}</div>
+          ${riga(null, 'Deposito', `800.000 baht in banca thailandese: circa <b>${eur(800000)}</b>. Non serve dimostrare la pensione.`)}
+          ${s.pens ? riga(mese >= 65000, 'Solo pensione', `Servono 65.000 baht al mese. Tu ne hai circa ${fmtNum(Math.round(mese))}: ${mese >= 65000 ? 'basta.' : `mancano ${fmtNum(Math.round(65000 - mese))} baht al mese.`}`)
+            + riga(null, 'Misto', manca ? `Pensione di un anno: circa ${fmtNum(Math.round(anno))} baht. Per arrivare a 800.000 servono altri <b>${fmtNum(Math.ceil(manca / 1000) * 1000)} baht</b> in banca, circa ${eur(manca)}. Tieni un margine per il cambio. Alcuni uffici vogliono almeno 400.000 baht in banca.` : 'La pensione di un anno supera già 800.000 baht.')
+            : `<p class="text-sm text-slate-300">Scrivi la pensione e ti dico se basta da sola o quanto serve in banca.</p>`}
+          <p class="text-xs text-slate-400 leading-relaxed pb-2">Con pensione o misto Jomtien può chiedere una lettera dell'ambasciata sul reddito: scrivi prima a consolare.bangkok@esteri.it. Il deposito evita questo passaggio. Gli importi restano solo su questo telefono.</p>`;
+      } else if (vistoTab === 'contatti') {
+        const bt = 'inline-flex items-center px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-cyan-300 text-sm font-bold';
+        h += VISTO_CONTATTI.map(g => `<div><h3 class="text-base font-black text-white mb-2">${g.g}</h3><div class="space-y-2">${g.c.map(c => `<div class="${card}">
+            <p class="text-base font-bold text-white leading-snug">${c.n}</p>${c.d ? `<p class="text-sm text-slate-300 leading-relaxed mt-0.5">${c.d}</p>` : ''}
+            ${c.mail ? `<p class="text-sm text-slate-300 break-all mt-0.5">${c.mail}</p>` : ''}
+            <div class="flex flex-wrap gap-2 mt-3">${(c.tel || []).map(t => `<a href="tel:${t.replace(/ /g, '')}" class="${bt}">📞 ${t}</a>`).join('')}
+              ${c.mail ? `<a href="mailto:${c.mail}" class="${bt}">✉️ Email</a>` : ''}
+              ${c.map ? `<a href="https://maps.apple.com/?q=${encodeURIComponent(c.map)}" target="_blank" rel="noopener" class="${bt}">📍 Mappa</a>` : ''}
+              ${c.web ? `<a href="${c.web}" target="_blank" rel="noopener" class="${bt}">Sito ↗</a>` : ''}</div></div>`).join('')}</div></div>`).join('')
+          + `<p class="text-xs text-slate-400 leading-relaxed pb-2">Contatti controllati il ${VISTO_CHECKED}. Numeri e orari possono cambiare.</p>`;
+      } else {
+        const dt = (k, l, a) => `<label class="flex items-center justify-between gap-3 py-2.5 border-b border-bordercol last:border-0"><span class="text-sm text-slate-200 min-w-0">${l}${a ? `<span class="block text-xs text-slate-400">${a}</span>` : ''}</span><input type="date" value="${s.date[k] || ''}" onchange="vistoData('${k}', this.value)" class="shrink-0 w-40 bg-slate-900 border border-slate-700 rounded-xl px-2 py-2.5 text-white" style="color-scheme:dark"></label>`;
+        const sc = vistoScadenze(s), oggi = new Date(); oggi.setHours(12, 0, 0, 0);
+        h += `<div class="${card} !py-1.5">
+            ${dt('arrivo', 'Arrivo in Thailandia')}
+            ${dt('scadenza', 'Scadenza del Non-O', 'Quella del timbro da 90 giorni')}
+            ${dt('deposito', 'Deposito versato')}
+            ${dt('estensione', 'Estensione concessa')}
+            ${dt('ingresso', 'Ultimo rientro', 'Solo se sei uscito dal Paese')}
+            ${dt('passaporto', 'Scadenza passaporto')}
+            ${dt('patente', 'Scadenza patente italiana')}</div>
+          ${sc.length ? `<div class="space-y-2">${sc.map(x => { const g = Math.round((x.d - oggi) / DAY), ap = x.dal && x.dal <= oggi && g >= 0;
+            return `<div class="${card} !py-3 ${g < 0 ? 'opacity-60' : ''}"><div class="flex items-baseline justify-between gap-3"><p class="text-base font-bold text-white leading-snug">${x.t}</p>
+              <span class="shrink-0 text-sm font-bold ${g < 0 ? 'text-slate-400' : g <= 30 || ap ? 'text-amber-300' : 'text-cyan-300'}">${g < 0 ? 'passata' : g === 0 ? 'oggi' : g === 1 ? 'domani' : 'tra ' + fmtNum(g) + ' gg'}</span></div>
+              <p class="text-sm text-slate-200 mt-0.5">${x.dal ? `dal ${vF(x.dal)} al ${vF(x.d)}` : vF(x.d)}</p><p class="text-sm text-slate-400">${x.n}</p></div>`; }).join('')}</div>`
+            : `<p class="text-sm text-slate-300">Metti la data di arrivo, anche provvisoria: calcolo le scadenze. Le altre date le aggiungi quando le hai.</p>`}
+          <p class="text-xs text-slate-400 leading-relaxed pb-2">L'app non manda avvisi: segna le date importanti anche nel calendario. Vale sempre la data scritta sul passaporto.</p>`;
+      }
+      el.innerHTML = h;
     }
 
     // App Initialization
