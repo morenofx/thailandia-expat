@@ -2166,7 +2166,7 @@
 
     // ===================== AGGIORNA =====================
     // Dalla schermata Home non c'e' il tasto ricarica di Safari: questo scarica l'ultima versione
-    const APP_VERSION = "2026.12.31e";
+    const APP_VERSION = "2026.12.31f";
     // All'apertura (e quando torni sull'app) controlla se online c'e' una versione nuova
     async function checkForUpdate() {
       try {
@@ -2638,13 +2638,23 @@ Kind regards,
         { id: 'nov', t: "Conferma l'indirizzo ogni 90 giorni", d: 'È il modulo TM.47, gratis. Si fa da 15 giorni prima a 7 giorni dopo. La prima volta vai di persona, poi anche online. Se esci dal Paese il conto riparte.', dove: V_IMM + ', edificio A', link: ['Dichiarazione online', 'https://tm47.immigration.go.th/tm47/'] },
         { id: 'tre', t: 'Non toccare il deposito per 3 mesi', d: "Resta a 800.000 baht per 3 mesi dopo l'estensione. Poi puoi usarne una parte, ma mai sotto 400.000." },
         { id: 'rientro', t: 'Prima di un viaggio fai il re-entry', d: "È il permesso di rientro, modulo TM.8. Se esci senza, perdi l'anno di permesso. Costa 1.000 baht per un viaggio, 3.800 per più viaggi.", dove: V_IMM },
-        { id: 'tasse', t: 'Chiarisci le tasse', d: 'Con 180 giorni in un anno diventi residente fiscale thailandese. Senti un commercialista su pensione e soldi trasferiti.', v: 1 },
+        { id: 'tasse', t: 'Chiarisci le tasse', d: 'Con 180 giorni in un anno diventi residente fiscale thailandese. Senti un commercialista su pensione e soldi trasferiti. In «Altre pratiche» trovi come chiedere la pensione lorda.', v: 1 },
         { id: 'vita', t: "Rispondi alla prova di esistenza in vita", d: "Se la pensione è pagata all'estero, Citibank ti manda un modulo per conto dell'INPS. Se non rispondi, i pagamenti possono fermarsi. A Bangkok c'è un patronato abilitato.", dove: 'Patronato SI.NA.LP, nei «Contatti»' }
       ]},
       { id: 'rinnovo', ico: '📅', t: 'Rinnova ogni anno', quando: 'Ultimi 30 giorni del permesso', passi: [
         { id: 'riporta', t: 'Riporta il deposito a 800.000 baht', d: 'Almeno 2 mesi prima della domanda. Tieni qualche giorno di margine.' },
         { id: 'libretto', t: 'Controlla il libretto della banca', d: 'Deve mostrare i movimenti di 12 mesi. Aggiornalo spesso, altrimenti la banca deve stamparti gli estratti conto.' },
         { id: 'domanda', t: 'Rifai la domanda', d: 'Stessi documenti del primo anno, stessa tassa di 1.900 baht. Chiedi la lista aggiornata qualche settimana prima.', dove: V_IMM }
+      ]},
+      { id: 'lorda', extra: 1, ico: '💶', t: 'Ricevere la pensione lorda', quando: 'Quando hai la residenza fiscale thailandese', passi: [
+        { id: 'tipo', t: 'Chiedi se la tua pensione può essere detassata', d: "La convenzione vale per la pensione da lavoro dipendente privato: si tassa solo dove risiedi. La parte da lavoro autonomo potrebbe restare tassata in Italia, e quella da lavoro pubblico di norma lo resta. Fatti rispondere prima di partire.", dove: 'Patronato o commercialista', link: ['Testo della convenzione (in inglese)', 'https://s3-ap-northeast-1.amazonaws.com/dsa-library/Resources/3538/ASEAN_DTA_Thailand_Italy.pdf'], v: 1 },
+        { id: 'aire', t: "Iscriviti all'AIRE", d: "Serve, ma da sola non basta: conta dove vivi davvero.", link: ['Portale Fast It', 'https://serviziconsolari.esteri.it/ScoFE/index.sco'] },
+        { id: 'giorni', t: 'Vivi in Thailandia almeno 180 giorni nell’anno', d: "Così diventi residente fiscale lì. Conserva passaporto con i timbri e contratto d'affitto. Per non risultare ancora residente in Italia devi viverci meno di metà anno." },
+        { id: 'cert', t: 'Chiedi il certificato di residenza fiscale', d: "In inglese «tax residence certificate». Di solito si ottiene dopo i 180 giorni. Prima chiedi quali documenti servono e se compilano anche il modulo INPS.", dove: 'Ufficio delle tasse thailandese (Revenue Department) della tua zona', v: 1 },
+        { id: 'inps', t: "Manda il modulo all'INPS", d: "Si chiama EP-I/1, codice CI531, in italiano e inglese. Se il fisco thailandese usa un suo certificato, va tradotto in italiano e legalizzato dal consolato. Tieni una copia di tutto.", dove: 'In originale, per posta, alla sede INPS che gestisce la tua pensione', porta: ['Modulo EP-I/1', 'Attestazione del fisco thailandese', "Prova dell'iscrizione all'AIRE"], link: ['Istruzioni INPS', 'https://www.inps.it/it/it/dettaglio-approfondimento.schede-informative.49937.normativa-fiscale-residenti-all-estero.html'] },
+        { id: 'netto', t: 'Fino alla risposta fai i conti con il netto', d: "Se accetta, l'INPS smette di trattenere l'IRPEF. La pensione può arrivare lorda anche su un conto italiano. Se ha dubbi sui requisiti, deve continuare a trattenere le tasse." },
+        { id: 'rimborso', t: 'Chiedi indietro le tasse già trattenute', d: "Solo quelle di quando eri già residente fiscale in Thailandia. Hai 48 mesi dalla trattenuta.", dove: 'Centro Operativo dell’Agenzia delle Entrate, via Rio Sparto 21, 65100 Pescara', porta: ['Certificato di residenza fiscale', 'Documenti che provano i requisiti'] },
+        { id: 'thai', t: 'Dichiara in Thailandia i soldi che porti lì', d: "Lorda non vuol dire senza tasse. La pensione che trasferisci in Thailandia può essere tassata lì. Chiedi a un commercialista come fare la dichiarazione annuale.", v: 1 }
       ]},
       { id: 'passaporto', extra: 1, ico: '📕', t: 'Rinnovare il passaporto', quando: 'Se vivi già in Thailandia', passi: [
         { id: 'aire', t: "Controlla di essere iscritto all'AIRE", d: "Se sei iscritto e hai tutti i documenti, il passaporto te lo danno il giorno dell'appuntamento. Se non sei iscritto possono volerci settimane o mesi." },
